@@ -291,6 +291,10 @@ export function ProductForm({ product, categories }: ProductFormProps) {
             Producto activo (visible en catálogo)
           </Label>
         </div>
+        <p className="-mt-2 text-xs text-stone-500 sm:col-span-2">
+          Si lo dejás inactivo, los clientes no lo ven, pero vos igual podés usarlo al cargar un
+          pedido a mano (Pedidos → Cargar pedido a mano). Ideal para productos personalizados de un cliente.
+        </p>
       </div>
 
       <div className="flex gap-3">

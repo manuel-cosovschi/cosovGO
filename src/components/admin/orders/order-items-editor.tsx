@@ -16,6 +16,7 @@ export interface EditableProduct {
   min_quantity: number;
   sale_multiple: number;
   sale_unit: string;
+  is_active?: boolean;
 }
 
 interface Row {
@@ -212,11 +213,26 @@ export function OrderItemsEditor({ orderId, items, products }: Props) {
             className="flex-1 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus:border-stone-500 focus:outline-none focus:ring-1 focus:ring-stone-500"
           >
             <option value="">+ Agregar producto…</option>
-            {availableToAdd.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} — {formatPrice(p.price)}
-              </option>
-            ))}
+            {availableToAdd.some((p) => p.is_active === false) && (
+              <optgroup label="Personalizados (inactivos, no se ven en el catálogo)">
+                {availableToAdd
+                  .filter((p) => p.is_active === false)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} — {formatPrice(p.price)}
+                    </option>
+                  ))}
+              </optgroup>
+            )}
+            <optgroup label="Catálogo">
+              {availableToAdd
+                .filter((p) => p.is_active !== false)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} — {formatPrice(p.price)}
+                  </option>
+                ))}
+            </optgroup>
           </select>
         </div>
       )}

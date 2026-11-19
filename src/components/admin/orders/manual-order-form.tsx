@@ -17,6 +17,8 @@ export interface PickableProduct {
   name: string;
   price: number;
   sale_unit: string;
+  /** false = producto personalizado: no está en el catálogo público. */
+  is_active: boolean;
 }
 
 interface Row {
@@ -26,6 +28,7 @@ interface Row {
   unit_price: number;
   quantity: number;
   sale_unit: string;
+  is_active: boolean;
 }
 
 interface Props {
@@ -74,6 +77,7 @@ export function ManualOrderForm({ products }: Props) {
         unit_price: prod.price,
         quantity: 1,
         sale_unit: prod.sale_unit,
+        is_active: prod.is_active,
       },
     ]);
     setAddId('');
@@ -133,6 +137,8 @@ export function ManualOrderForm({ products }: Props) {
   const disponibles = products.filter(
     (p) => !rows.some((r) => r.product_id === p.id)
   );
+  const personalizados = disponibles.filter((p) => !p.is_active);
+  const delCatalogo = disponibles.filter((p) => p.is_active);
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6 max-w-3xl">
@@ -275,6 +281,11 @@ export function ManualOrderForm({ products }: Props) {
               >
                 <p className="min-w-[10rem] flex-1 text-sm font-medium text-stone-900">
                   {r.name}
+                  {!r.is_active && (
+                    <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-normal text-amber-800">
+                      Personalizado
+                    </span>
+                  )}
                 </p>
 
                 <div className="space-y-1">
@@ -334,11 +345,22 @@ export function ManualOrderForm({ products }: Props) {
             className="flex-1 min-w-[12rem] rounded-md border border-stone-200 bg-white px-3 py-2 text-sm"
           >
             <option value="">Elegí un producto…</option>
-            {disponibles.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} — {formatPrice(p.price)}
-              </option>
-            ))}
+            {personalizados.length > 0 && (
+              <optgroup label="Personalizados (inactivos, no se ven en el catálogo)">
+                {personalizados.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} — {formatPrice(p.price)}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <optgroup label="Catálogo">
+              {delCatalogo.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} — {formatPrice(p.price)}
+                </option>
+              ))}
+            </optgroup>
           </select>
           <Button type="button" variant="outline" size="sm" disabled={!addId} onClick={addRow}>
             <Plus className="mr-1 h-3.5 w-3.5" /> Agregar

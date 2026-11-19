@@ -24,7 +24,8 @@ export default async function OrderDetailPage({ params }: Props) {
   if (!order) notFound();
 
   const canEdit = canEditOrderItems(order.status);
-  const products = canEdit ? await listAllProducts({ is_active: true }) : [];
+  // Incluye inactivos (productos personalizados): sólo los ve el admin.
+  const products = canEdit ? await listAllProducts() : [];
   const editableProducts: EditableProduct[] = products.map((p) => ({
     id: p.id,
     name: p.name,
@@ -32,6 +33,7 @@ export default async function OrderDetailPage({ params }: Props) {
     min_quantity: p.min_quantity,
     sale_multiple: p.sale_multiple ?? 1,
     sale_unit: p.sale_unit,
+    is_active: p.is_active,
   }));
 
   return (
