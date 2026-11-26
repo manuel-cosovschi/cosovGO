@@ -1,152 +1,176 @@
 'use client';
 
-import { useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { saveProductRecipe } from '@/actions/ingredients';
-import type { RecipeItem, Ingredient } from '@/types';
-import { Plus, Trash2, Loader2 } from 'lucide-react';
-import { toast } from 'sonner';
+import { formatPrice } from '@/lib/utils';
+import type { Ingredient } from '@/types';
+import { Plus, Trash2 } from 'lucide-react';
 
-interface RecipeManagerProps {
-  productId: string;
-  productName: string;
-  batchSize: number;
-  currentRecipe: RecipeItem[];
-  availableIngredients: Ingredient[];
+export interface RecipeRow {
+  ingredient_id: string;
+  quantity_per_batch: number;
 }
 
-export function RecipeManager({
-  productId,
-  productName,
-  batchSize: initialBatchSize,
-  currentRecipe,
-  availableIngredients,
-}: RecipeManagerProps) {
-  const [batchSize, setBatchSize] = useState(initialBatchSize);
-  const [items, setItems] = useState(
-    currentRecipe.map((r) => ({
-      ingredient_id: r.ingredient_id,
-      quantity_per_batch: r.quantity_per_batch,
-    }))
+interface RecipeEditorProps {
+  batchSize: number;
+  items: RecipeRow[];
+  onBatchSizeChange: (n: number) => void;
+  onItemsChange: (rows: RecipeRow[]) => void;
+  /** Todos los ingredientes (activos e inactivos, para no romper recetas viejas). */
+  ingredients: Ingredient[];
+}
+
+/** Costo de un lote completo según el costo actual de cada materia prima. */
+export function recipeBatchCost(items: RecipeRow[], ingredients: Ingredient[]): number {
+  const byId = new Map(ingredients.map((i) => [i.id, i]));
+  return items.reduce(
+    (sum, r) => sum + (r.quantity_per_batch || 0) * (byId.get(r.ingredient_id)?.cost_per_unit || 0),
+    0
   );
-  const [saving, setSaving] = useState(false);
+}
+
+/**
+ * Receta del producto: qué materia prima lleva y cuánto, por lote (batch).
+ * Es controlado: el form del producto guarda todo junto con un solo botón.
+ */
+export function RecipeEditor({
+  batchSize,
+  items,
+  onBatchSizeChange,
+  onItemsChange,
+  ingredients,
+}: RecipeEditorProps) {
+  const byId = new Map(ingredients.map((i) => [i.id, i]));
+  const sorted = [...ingredients].sort((a, b) => a.name.localeCompare(b.name, 'es'));
 
   const addItem = () => {
-    const unusedIngredient = availableIngredients.find(
-      (ing) => !items.some((item) => item.ingredient_id === ing.id)
+    const unused = sorted.find(
+      (ing) => ing.is_active && !items.some((it) => it.ingredient_id === ing.id)
     );
-    if (unusedIngredient) {
-      setItems([...items, { ingredient_id: unusedIngredient.id, quantity_per_batch: 0 }]);
-    }
+    if (unused) onItemsChange([...items, { ingredient_id: unused.id, quantity_per_batch: 0 }]);
   };
 
-  const removeItem = (index: number) => {
-    setItems(items.filter((_, i) => i !== index));
-  };
+  const patch = (index: number, p: Partial<RecipeRow>) =>
+    onItemsChange(items.map((it, i) => (i === index ? { ...it, ...p } : it)));
 
-  const updateItem = (index: number, field: string, value: string | number) => {
-    const newItems = [...items];
-    newItems[index] = { ...newItems[index], [field]: value };
-    setItems(newItems);
-  };
+  const remove = (index: number) => onItemsChange(items.filter((_, i) => i !== index));
 
-  const handleSave = async () => {
-    setSaving(true);
-    const result = await saveProductRecipe(productId, batchSize, items.filter((i) => i.quantity_per_batch > 0));
-    if (result.success) {
-      toast.success('Receta guardada');
-    } else {
-      toast.error(result.error || 'Error al guardar receta');
-    }
-    setSaving(false);
-  };
-
-  const getIngredientName = (id: string) =>
-    availableIngredients.find((i) => i.id === id)?.name || 'Desconocido';
-  const getIngredientUnit = (id: string) =>
-    availableIngredients.find((i) => i.id === id)?.unit || '';
+  const batchCost = recipeBatchCost(items, ingredients);
+  const unitCost = batchSize > 0 ? batchCost / batchSize : 0;
+  const quedanLibres = sorted.some(
+    (ing) => ing.is_active && !items.some((it) => it.ingredient_id === ing.id)
+  );
 
   return (
-    <div className="rounded-lg border border-stone-200 bg-white p-6 space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold text-stone-900">Receta</h2>
-        <p className="text-sm text-stone-500">
-          Ingredientes necesarios para producir {productName}
-        </p>
-      </div>
-
-      <div className="flex items-center gap-4">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end gap-3">
         <div>
-          <label className="block text-sm font-medium text-stone-700 mb-1">
-            Unidades por lote (batch)
+          <label className="mb-1 block text-sm font-medium text-stone-700">
+            Unidades por BATCH
           </label>
           <input
             type="number"
             min="1"
             value={batchSize}
-            onChange={(e) => setBatchSize(Number(e.target.value) || 1)}
-            className="w-32 rounded-md border border-stone-300 px-3 py-2 text-sm focus:border-stone-500 focus:outline-none focus:ring-1 focus:ring-stone-500"
+            onChange={(e) => onBatchSizeChange(Math.max(1, Number(e.target.value) || 1))}
+            className="w-28 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus:border-stone-500 focus:outline-none focus:ring-1 focus:ring-stone-500"
           />
         </div>
-        <p className="text-xs text-stone-400 mt-6">
-          Ej: si un lote de cookies produce 24 cookies, poner 24
+        <p className="pb-2 text-xs text-stone-400">
+          Cuántas unidades salen de una tanda. Ej: si de una tanda salen 24 cookies, poné 24.
         </p>
       </div>
+
+      {ingredients.length === 0 ? (
+        <p className="text-sm text-stone-500">
+          Todavía no cargaste materia prima. Agregala en <strong>Ingredientes</strong> y después
+          volvé acá a armar la receta.
+        </p>
+      ) : (
+        <>
+          {items.length > 0 && (
+            <div className="space-y-2">
+              <div className="hidden grid-cols-[1fr_7rem_6rem_1.5rem] gap-2 px-1 text-xs text-stone-500 sm:grid">
+                <span>Ingrediente</span>
+                <span>Cantidad por batch</span>
+                <span className="text-right">Costo</span>
+                <span />
+              </div>
+              {items.map((item, index) => {
+                const ing = byId.get(item.ingredient_id);
+                const lineCost = (item.quantity_per_batch || 0) * (ing?.cost_per_unit || 0);
+                return (
+                  <div
+                    key={index}
+                    className="grid grid-cols-[1fr_auto] gap-2 rounded-md border border-stone-200 bg-white p-2 sm:grid-cols-[1fr_7rem_6rem_1.5rem] sm:items-center sm:border-0 sm:p-0"
+                  >
+                    <select
+                      value={item.ingredient_id}
+                      onChange={(e) => patch(index, { ingredient_id: e.target.value })}
+                      className="col-span-2 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm sm:col-span-1"
+                    >
+                      {sorted
+                        .filter(
+                          (o) =>
+                            o.id === item.ingredient_id ||
+                            (o.is_active && !items.some((it) => it.ingredient_id === o.id))
+                        )
+                        .map((o) => (
+                          <option key={o.id} value={o.id}>
+                            {o.name} ({o.unit}){o.is_active ? '' : ' — inactivo'}
+                          </option>
+                        ))}
+                    </select>
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        value={item.quantity_per_batch || ''}
+                        onChange={(e) =>
+                          patch(index, { quantity_per_batch: Math.max(0, Number(e.target.value) || 0) })
+                        }
+                        placeholder="0"
+                        className="w-20 rounded-md border border-stone-300 bg-white px-2 py-2 text-sm"
+                      />
+                      <span className="w-8 text-xs text-stone-500">{ing?.unit}</span>
+                    </div>
+                    <span className="self-center text-right text-sm text-stone-700">
+                      {formatPrice(lineCost)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => remove(index)}
+                      className="justify-self-end text-stone-400 hover:text-red-500"
+                      aria-label={`Quitar ${ing?.name ?? 'ingrediente'}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={addItem}
+            disabled={!quedanLibres}
+            className="inline-flex items-center rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+          >
+            <Plus className="mr-1 h-3.5 w-3.5" /> Agregar ingrediente
+          </button>
+        </>
+      )}
 
       {items.length > 0 && (
-        <div className="space-y-2">
-          {items.map((item, index) => (
-            <div key={index} className="flex items-center gap-3">
-              <select
-                value={item.ingredient_id}
-                onChange={(e) => updateItem(index, 'ingredient_id', e.target.value)}
-                className="flex-1 rounded-md border border-stone-300 px-3 py-2 text-sm focus:border-stone-500 focus:outline-none focus:ring-1 focus:ring-stone-500"
-              >
-                {availableIngredients.map((ing) => (
-                  <option key={ing.id} value={ing.id}>{ing.name} ({ing.unit})</option>
-                ))}
-              </select>
-              <input
-                type="number"
-                step="0.001"
-                min="0"
-                value={item.quantity_per_batch}
-                onChange={(e) => updateItem(index, 'quantity_per_batch', Number(e.target.value))}
-                className="w-28 rounded-md border border-stone-300 px-3 py-2 text-sm focus:border-stone-500 focus:outline-none focus:ring-1 focus:ring-stone-500"
-                placeholder="Cantidad"
-              />
-              <span className="text-xs text-stone-500 w-12">
-                {getIngredientUnit(item.ingredient_id)}
-              </span>
-              <button onClick={() => removeItem(index)} className="text-stone-400 hover:text-red-500">
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </div>
-          ))}
+        <div className="flex flex-wrap justify-between gap-2 border-t border-stone-200 pt-3 text-sm">
+          <span className="text-stone-600">
+            Costo del batch: <strong className="text-stone-900">{formatPrice(batchCost)}</strong>
+          </span>
+          <span className="text-stone-600">
+            Costo por unidad: <strong className="text-stone-900">{formatPrice(unitCost)}</strong>
+          </span>
         </div>
       )}
-
-      {items.length === 0 && (
-        <p className="text-sm text-stone-400 py-2">
-          No hay ingredientes en la receta. Agregá al menos uno.
-        </p>
-      )}
-
-      <div className="flex items-center justify-between pt-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={addItem}
-          disabled={items.length >= availableIngredients.length}
-        >
-          <Plus className="mr-1 h-3 w-3" /> Agregar ingrediente
-        </Button>
-        <Button size="sm" onClick={handleSave} disabled={saving}>
-          {saving && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
-          Guardar receta
-        </Button>
-      </div>
     </div>
   );
 }

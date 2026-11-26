@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { getDashboardStats } from '@/actions/dashboard';
 import { StatsCards } from '@/components/admin/dashboard/stats-cards';
+import { MonthSummaryCards } from '@/components/admin/dashboard/month-summary';
 import { SheetToolsCard } from '@/components/admin/dashboard/sheet-tools-card';
 import { OrderStatusBadge } from '@/components/admin/orders/order-status-badge';
 import { formatDate } from '@/lib/utils';
@@ -15,6 +16,8 @@ export default async function AdminDashboardPage() {
         <h1 className="text-2xl font-bold text-stone-900">Dashboard</h1>
         <p className="text-sm text-stone-500">Resumen operativo de COSOV.</p>
       </div>
+
+      {stats.month && <MonthSummaryCards month={stats.month} />}
 
       <StatsCards stats={stats} />
 

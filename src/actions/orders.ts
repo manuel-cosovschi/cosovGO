@@ -295,6 +295,7 @@ export async function createManualOrder(input: ManualOrderValues): Promise<{
       observations: data.observations?.trim() || null,
       subtotal,
       production_cost: productionCostTotal > 0 ? productionCostTotal : null,
+      costo_envio: data.costo_envio && data.costo_envio > 0 ? data.costo_envio : null,
     })
     .select()
     .single();

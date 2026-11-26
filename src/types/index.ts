@@ -122,6 +122,8 @@ export interface Product {
   ingredients: string | null;
   price: number;
   cost_override: number | null;
+  /** Unidades que salen de una tanda de la receta. */
+  batch_size?: number;
   image_url: string | null;
   gallery_urls: string[];
   is_active: boolean;
@@ -465,6 +467,20 @@ export interface PurchaseSuggestion {
 
 // === Dashboard ===
 
+export interface MonthSummary {
+  /** Ej: "Noviembre 2026". */
+  label: string;
+  /** Suma de lo vendido (pedidos aprobados en adelante, por fecha de entrega). */
+  facturacion: number;
+  /** Lo que costó producir esas ventas (según receta/costo de cada producto). */
+  costo_ventas: number;
+  /** Pedidos del mes que no tienen costo cargado (para avisar que falta). */
+  pedidos_sin_costo: number;
+  /** Gastos/compras cargados en Movimientos → Gastos. */
+  compras: number;
+  pedidos: number;
+}
+
 export interface DashboardStats {
   orders_today: number;
   orders_this_week: number;
@@ -472,6 +488,8 @@ export interface DashboardStats {
   in_production: number;
   ready_for_delivery: number;
   recent_orders: Order[];
+  /** Números del mes en curso (mismo criterio que Movimientos). */
+  month?: MonthSummary;
   // v2: stock
   alerts?: StockAlert[];
   valuation?: InventoryValuation;

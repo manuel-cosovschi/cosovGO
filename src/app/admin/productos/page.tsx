@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import {
   listProductsWithCost,
+  deleteProduct,
   snapshotProductCosts,
   toggleProductActive,
   type ProductWithCost,
@@ -12,7 +13,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { formatPrice, formatDate } from '@/lib/utils';
-import { Plus, Pencil, ImageIcon, RefreshCw, ArrowUp, ArrowDown } from 'lucide-react';
+import { Plus, Pencil, ImageIcon, RefreshCw, ArrowUp, ArrowDown, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 function CostVariation({ product }: { product: ProductWithCost }) {
@@ -63,6 +64,22 @@ export default function ProductosPage() {
       load();
     } else {
       toast.error(result.error || 'Error');
+    }
+  };
+
+  const handleDelete = async (product: ProductWithCost) => {
+    const ok = confirm(
+      `¿Eliminar "${product.name}" para siempre?\n\n` +
+        'Deja de aparecer en el sistema. Los pedidos viejos que lo tienen no se tocan.\n' +
+        'Si solo querés sacarlo del catálogo, mejor dejalo Inactivo.'
+    );
+    if (!ok) return;
+    const result = await deleteProduct(product.id);
+    if (result.success) {
+      toast.success('Producto eliminado');
+      setProducts((prev) => prev.filter((p) => p.id !== product.id));
+    } else {
+      toast.error(result.error || 'No se pudo eliminar');
     }
   };
 
@@ -165,11 +182,20 @@ export default function ProductosPage() {
                           </Badge>
                         </button>
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3 whitespace-nowrap">
                         <Button asChild variant="ghost" size="sm">
                           <Link href={`/admin/productos/${product.id}`}>
                             <Pencil className="mr-1 h-3 w-3" /> Editar
                           </Link>
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-stone-400 hover:text-red-600"
+                          onClick={() => handleDelete(product)}
+                          aria-label={`Eliminar ${product.name}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
                         </Button>
                       </td>
                     </tr>

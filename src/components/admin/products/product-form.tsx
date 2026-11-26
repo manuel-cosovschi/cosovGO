@@ -12,19 +12,36 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ImageUpload } from './image-upload';
 import { productSchema, type ProductFormValues } from '@/lib/validations/product';
 import { createProduct, updateProduct } from '@/actions/products';
-import type { Product, Category } from '@/types';
+import { saveProductRecipe } from '@/actions/ingredients';
+import { RecipeEditor, recipeBatchCost, type RecipeRow } from './recipe-manager';
+import { formatPrice } from '@/lib/utils';
+import type { Product, Category, Ingredient, RecipeItem } from '@/types';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
 
 interface ProductFormProps {
   product?: Product;
   categories: Category[];
+  /** Materia prima disponible para armar la receta. */
+  ingredientOptions?: Ingredient[];
+  recipe?: RecipeItem[];
 }
 
-export function ProductForm({ product, categories }: ProductFormProps) {
+export function ProductForm({
+  product,
+  categories,
+  ingredientOptions = [],
+  recipe = [],
+}: ProductFormProps) {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isEditing = !!product;
+
+  const [batchSize, setBatchSize] = useState<number>(product?.batch_size || 1);
+  const [recipeRows, setRecipeRows] = useState<RecipeRow[]>(
+    recipe.map((r) => ({ ingredient_id: r.ingredient_id, quantity_per_batch: r.quantity_per_batch }))
+  );
+  const [recipeDirty, setRecipeDirty] = useState(false);
 
   const {
     register,
@@ -68,6 +85,10 @@ export function ProductForm({ product, categories }: ProductFormProps) {
   });
 
   const imageUrl = watch('image_url');
+  const manualCost = watch('cost_override');
+
+  const recipeUnitCost = recipeBatchCost(recipeRows, ingredientOptions) / (batchSize || 1);
+  const tieneReceta = recipeUnitCost > 0;
 
   const onSubmit = async (data: ProductFormValues) => {
     setIsSubmitting(true);
@@ -78,6 +99,18 @@ export function ProductForm({ product, categories }: ProductFormProps) {
         : await createProduct(cleanData);
 
       if (result.success) {
+        const productId = isEditing ? product.id : result.product?.id;
+        if (productId && (recipeDirty || (!isEditing && recipeRows.length > 0))) {
+          const r = await saveProductRecipe(
+            productId,
+            batchSize,
+            recipeRows.filter((i) => i.quantity_per_batch > 0)
+          );
+          if (!r.success) {
+            toast.error(r.error || 'El producto se guardó, pero la receta no.');
+            return;
+          }
+        }
         toast.success(isEditing ? 'Producto actualizado' : 'Producto creado');
         router.push('/admin/productos');
         router.refresh();
@@ -130,21 +163,64 @@ export function ProductForm({ product, categories }: ProductFormProps) {
           {errors.price && <p className="text-sm text-red-600">{errors.price.message}</p>}
         </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="cost_override">Costo unitario</Label>
-          <Input
-            id="cost_override"
-            type="number"
-            step="0.01"
-            placeholder="Ej: 800"
-            {...register('cost_override', { valueAsNumber: true })}
+        {/* Costo de producto: receta (se actualiza sola) o costo manual */}
+        <div id="receta" className="sm:col-span-2 rounded-lg border border-stone-200 bg-stone-50 p-4 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-stone-900">Costo de producto</h3>
+              <p className="text-xs text-stone-500">
+                Cargá la receta y el costo se calcula solo. Cada vez que actualizás el precio de
+                una materia prima en Ingredientes, el costo de este producto se actualiza.
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="text-xs text-stone-500">Costo por unidad</p>
+              <p className="text-lg font-bold text-stone-900">
+                {tieneReceta
+                  ? formatPrice(recipeUnitCost)
+                  : manualCost != null && !Number.isNaN(manualCost) && manualCost > 0
+                    ? formatPrice(manualCost)
+                    : '—'}
+              </p>
+              <p className="text-xs text-stone-400">
+                {tieneReceta ? 'según receta' : manualCost ? 'manual' : 'sin cargar'}
+              </p>
+            </div>
+          </div>
+
+          <RecipeEditor
+            batchSize={batchSize}
+            items={recipeRows}
+            onBatchSizeChange={(n) => {
+              setBatchSize(n);
+              setRecipeDirty(true);
+            }}
+            onItemsChange={(rows) => {
+              setRecipeRows(rows);
+              setRecipeDirty(true);
+            }}
+            ingredients={ingredientOptions}
           />
-          <p className="text-xs text-stone-400">
-            Cuánto te cuesta producir 1 unidad. Se usa para calcular margen.
-          </p>
-          {errors.cost_override && (
-            <p className="text-sm text-red-600">{errors.cost_override.message}</p>
-          )}
+
+          <div className="space-y-2 border-t border-stone-200 pt-4">
+            <Label htmlFor="cost_override">Costo manual por unidad (opcional)</Label>
+            <Input
+              id="cost_override"
+              type="number"
+              step="0.01"
+              placeholder="Ej: 800"
+              className="max-w-[12rem] bg-white"
+              {...register('cost_override', { valueAsNumber: true })}
+            />
+            <p className="text-xs text-stone-400">
+              {tieneReceta
+                ? 'Como tiene receta, se usa el costo de la receta y este número se ignora.'
+                : 'Solo para productos sin receta. Si cargás la receta, se usa la receta.'}
+            </p>
+            {errors.cost_override && (
+              <p className="text-sm text-red-600">{errors.cost_override.message}</p>
+            )}
+          </div>
         </div>
 
         <div className="space-y-2">

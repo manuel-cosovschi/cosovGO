@@ -53,16 +53,19 @@ export function ManualOrderForm({ products }: Props) {
   const [email, setEmail] = useState('');
   const [deliveryMethod, setDeliveryMethod] = useState<'pickup' | 'delivery'>('pickup');
   const [address, setAddress] = useState('');
+  const [costoEnvio, setCostoEnvio] = useState('');
   const [deliveryDate, setDeliveryDate] = useState(hoy());
   const [observations, setObservations] = useState('');
   const [status, setStatus] = useState<'received' | 'approved'>('approved');
   const [rows, setRows] = useState<Row[]>([]);
   const [addId, setAddId] = useState('');
 
-  const total = useMemo(
+  const subtotal = useMemo(
     () => rows.reduce((sum, r) => sum + r.unit_price * r.quantity, 0),
     [rows]
   );
+  const envio = Math.max(0, parseFloat(costoEnvio.replace(',', '.')) || 0);
+  const total = subtotal + envio;
 
   const addRow = () => {
     const prod = products.find((p) => p.id === addId);
@@ -98,6 +101,9 @@ export function ManualOrderForm({ products }: Props) {
     if (deliveryMethod === 'delivery' && !address.trim()) {
       return toast.error('Poné la dirección de entrega');
     }
+    if (costoEnvio.trim() !== '' && Number.isNaN(parseFloat(costoEnvio.replace(',', '.')))) {
+      return toast.error('El costo de envío tiene que ser un número');
+    }
 
     const payload: ManualOrderValues = {
       canal,
@@ -110,6 +116,7 @@ export function ManualOrderForm({ products }: Props) {
       delivery_date: deliveryDate,
       observations: observations.trim() || undefined,
       status,
+      costo_envio: envio > 0 ? envio : null,
       items: rows.map((r) => ({
         product_id: r.product_id,
         quantity: r.quantity,
@@ -254,7 +261,7 @@ export function ManualOrderForm({ products }: Props) {
           </div>
 
           {deliveryMethod === 'delivery' && (
-            <div className="space-y-2 sm:col-span-2">
+            <div className="space-y-2">
               <Label htmlFor="address">Dirección *</Label>
               <Input
                 id="address"
@@ -263,6 +270,27 @@ export function ManualOrderForm({ products }: Props) {
               />
             </div>
           )}
+
+          <div className="space-y-2">
+            <Label htmlFor="costoEnvio">Costo de envío</Label>
+            <div className="relative">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-stone-400">$</span>
+              <Input
+                id="costoEnvio"
+                type="number"
+                min={0}
+                step="any"
+                inputMode="decimal"
+                value={costoEnvio}
+                onChange={(e) => setCostoEnvio(e.target.value)}
+                placeholder="0"
+                className="pl-7"
+              />
+            </div>
+            <p className="text-xs text-stone-400">
+              Opcional. Se suma al total y sale en el comprobante, igual que cuando aprobás un pedido.
+            </p>
+          </div>
         </div>
       </section>
 
@@ -372,9 +400,23 @@ export function ManualOrderForm({ products }: Props) {
           con lo que le cobrás a un particular.
         </p>
 
-        <div className="flex items-center justify-between border-t border-stone-200 pt-3">
-          <span className="font-medium text-stone-700">Total</span>
-          <span className="text-lg font-bold text-stone-900">{formatPrice(total)}</span>
+        <div className="space-y-1 border-t border-stone-200 pt-3">
+          {envio > 0 && (
+            <>
+              <div className="flex items-center justify-between text-sm text-stone-600">
+                <span>Productos</span>
+                <span>{formatPrice(subtotal)}</span>
+              </div>
+              <div className="flex items-center justify-between text-sm text-stone-600">
+                <span>Envío</span>
+                <span>{formatPrice(envio)}</span>
+              </div>
+            </>
+          )}
+          <div className="flex items-center justify-between">
+            <span className="font-medium text-stone-700">Total</span>
+            <span className="text-lg font-bold text-stone-900">{formatPrice(total)}</span>
+          </div>
         </div>
       </section>
 

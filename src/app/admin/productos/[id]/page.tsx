@@ -1,6 +1,5 @@
 import { notFound } from 'next/navigation';
 import { ProductForm } from '@/components/admin/products/product-form';
-import { RecipeManager } from '@/components/admin/products/recipe-manager';
 import { ProductStockManager } from '@/components/admin/products/product-stock-manager';
 import { getProductById } from '@/actions/products';
 import { listAllCategories } from '@/actions/categories';
@@ -16,7 +15,8 @@ export default async function EditarProductoPage({ params }: Props) {
     getProductById(id),
     listAllCategories(),
     getProductRecipe(id),
-    listIngredients(true),
+    // Todos (también inactivos) para que una receta vieja no pierda ingredientes.
+    listIngredients(),
   ]);
 
   if (!product) notFound();
@@ -24,19 +24,15 @@ export default async function EditarProductoPage({ params }: Props) {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-stone-900">Editar producto</h1>
-      <ProductForm product={product} categories={categories} />
+      <ProductForm
+        product={product}
+        categories={categories}
+        ingredientOptions={ingredients}
+        recipe={recipe}
+      />
 
       {/* Stock Management */}
       <ProductStockManager product={product} />
-
-      {/* Recipe Management */}
-      <RecipeManager
-        productId={product.id}
-        productName={product.name}
-        batchSize={(product as unknown as { batch_size: number }).batch_size || 1}
-        currentRecipe={recipe}
-        availableIngredients={ingredients}
-      />
     </div>
   );
 }

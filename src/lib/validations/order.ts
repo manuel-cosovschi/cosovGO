@@ -89,6 +89,8 @@ export const manualOrderSchema = z.object({
   delivery_date: z.string().min(1, 'La fecha de entrega es obligatoria'),
   observations: z.string().optional(),
   status: z.enum(['received', 'approved']),
+  /** Lo que se cobra de envío. Va aparte del subtotal, igual que al aprobar. */
+  costo_envio: z.number().nonnegative('El envío no puede ser negativo').nullable().optional(),
   items: z
     .array(manualOrderItemSchema)
     .min(1, 'El pedido debe tener al menos un producto'),

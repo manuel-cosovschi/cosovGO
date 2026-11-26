@@ -193,9 +193,40 @@ export async function deleteProduct(id: string): Promise<{
   error?: string;
 }> {
   const supabase = await createServerClient();
+
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: 'No tenés permiso.' };
+
+  // Si está dentro de un paquete, borrarlo lo sacaría del paquete sin avisar
+  // (package_items es ON DELETE CASCADE). Mejor frenar y decirle cuál es.
+  const { data: enPaquetes } = await supabase
+    .from('package_items')
+    .select('package:packages(name)')
+    .eq('product_id', id);
+
+  if (enPaquetes && enPaquetes.length > 0) {
+    const nombres = Array.from(
+      new Set(
+        enPaquetes
+          .map((r) => (r.package as unknown as { name: string } | null)?.name)
+          .filter(Boolean)
+      )
+    );
+    return {
+      success: false,
+      error: `Está dentro del paquete ${nombres.join(', ')}. Sacalo del paquete primero.`,
+    };
+  }
+
+  // Los pedidos viejos no se pierden: order_items guarda el nombre y el precio
+  // de cada línea, y su product_id queda en NULL (ON DELETE SET NULL).
+  // La receta se borra sola (recipe_items es ON DELETE CASCADE).
   const { error } = await supabase.from('products').delete().eq('id', id);
 
-  if (error) return { success: false, error: 'Error al eliminar el producto.' };
+  if (error) {
+    console.error('[productos] deleteProduct falló:', error);
+    return { success: false, error: 'Error al eliminar el producto.' };
+  }
 
   revalidatePath('/admin/productos');
   revalidatePath('/catalogo');
