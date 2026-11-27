@@ -25,11 +25,18 @@ interface Row {
   key: string;
   product_id: string;
   name: string;
-  unit_price: number;
-  quantity: number;
+  /** Lo que está escrito en el campo, tal cual (puede estar vacío mientras tipea). */
+  priceText: string;
+  qtyText: string;
   sale_unit: string;
   is_active: boolean;
 }
+
+/** Número de lo que está escrito; NaN si está vacío o no es un número. */
+const num = (t: string) => (t.trim() === '' ? NaN : Number(t.replace(',', '.')));
+const qtyOf = (r: Row) => num(r.qtyText);
+const priceOf = (r: Row) => num(r.priceText);
+const lineTotal = (r: Row) => (qtyOf(r) || 0) * (priceOf(r) || 0);
 
 interface Props {
   products: PickableProduct[];
@@ -61,7 +68,7 @@ export function ManualOrderForm({ products }: Props) {
   const [addId, setAddId] = useState('');
 
   const subtotal = useMemo(
-    () => rows.reduce((sum, r) => sum + r.unit_price * r.quantity, 0),
+    () => rows.reduce((sum, r) => sum + lineTotal(r), 0),
     [rows]
   );
   const envio = Math.max(0, parseFloat(costoEnvio.replace(',', '.')) || 0);
@@ -77,8 +84,8 @@ export function ManualOrderForm({ products }: Props) {
         product_id: prod.id,
         name: prod.name,
         // Arranca con el precio de lista; ella lo pisa si es minorista.
-        unit_price: prod.price,
-        quantity: 1,
+        priceText: String(prod.price),
+        qtyText: '1',
         sale_unit: prod.sale_unit,
         is_active: prod.is_active,
       },
@@ -98,6 +105,16 @@ export function ManualOrderForm({ products }: Props) {
     if (!contactName.trim()) return toast.error('Poné el nombre del cliente');
     if (phone.trim().length < 6) return toast.error('Poné un teléfono');
     if (rows.length === 0) return toast.error('Agregá al menos un producto');
+    for (const r of rows) {
+      const q = qtyOf(r);
+      if (!Number.isInteger(q) || q < 1) {
+        return toast.error(`Poné una cantidad válida para ${r.name}`);
+      }
+      const p = priceOf(r);
+      if (Number.isNaN(p) || p < 0) {
+        return toast.error(`Poné un precio válido para ${r.name}`);
+      }
+    }
     if (deliveryMethod === 'delivery' && !address.trim()) {
       return toast.error('Poné la dirección de entrega');
     }
@@ -119,8 +136,8 @@ export function ManualOrderForm({ products }: Props) {
       costo_envio: envio > 0 ? envio : null,
       items: rows.map((r) => ({
         product_id: r.product_id,
-        quantity: r.quantity,
-        unit_price: r.unit_price,
+        quantity: qtyOf(r),
+        unit_price: priceOf(r),
       })),
     };
 
@@ -321,12 +338,10 @@ export function ManualOrderForm({ products }: Props) {
                   <input
                     type="number"
                     min={1}
-                    value={r.quantity}
-                    onChange={(e) =>
-                      patchRow(r.key, {
-                        quantity: Math.max(1, parseInt(e.target.value) || 1),
-                      })
-                    }
+                    step={1}
+                    inputMode="numeric"
+                    value={r.qtyText}
+                    onChange={(e) => patchRow(r.key, { qtyText: e.target.value })}
                     className="w-24 rounded border border-stone-200 bg-white px-2 py-1 text-sm"
                   />
                 </div>
@@ -339,18 +354,15 @@ export function ManualOrderForm({ products }: Props) {
                     type="number"
                     min={0}
                     step="any"
-                    value={r.unit_price}
-                    onChange={(e) =>
-                      patchRow(r.key, {
-                        unit_price: Math.max(0, parseFloat(e.target.value) || 0),
-                      })
-                    }
+                    inputMode="decimal"
+                    value={r.priceText}
+                    onChange={(e) => patchRow(r.key, { priceText: e.target.value })}
                     className="w-32 rounded border border-stone-200 bg-white px-2 py-1 text-sm"
                   />
                 </div>
 
                 <p className="w-24 text-right text-sm font-medium text-stone-900">
-                  {formatPrice(r.unit_price * r.quantity)}
+                  {formatPrice(lineTotal(r))}
                 </p>
 
                 <button

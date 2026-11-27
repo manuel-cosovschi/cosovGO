@@ -526,15 +526,16 @@ export async function updateOrderItems(
   const productById = new Map((products || []).map((p) => [p.id as string, p]));
   const packageById = new Map((packages || []).map((p) => [p.id as string, p]));
 
-  // Validar cantidades (mínimo + múltiplo) de productos
+  // Acá edita ella desde el panel: no se aplican mínimos ni múltiplos (son
+  // reglas para los clientes en el catálogo), solo que el producto exista.
   for (const item of cleanItems) {
     if (!item.product_id) continue;
-    const prod = productById.get(item.product_id) as
-      | { name: string; min_quantity: number; sale_multiple: number; sale_unit: string }
-      | undefined;
-    if (!prod) return { success: false, error: 'Producto no encontrado.' };
-    const err = quantityError(item.quantity, prod.min_quantity, prod.sale_multiple, prod.sale_unit);
-    if (err) return { success: false, error: `${prod.name}: ${err}` };
+    if (!productById.has(item.product_id)) {
+      return { success: false, error: 'Producto no encontrado.' };
+    }
+    if (!Number.isInteger(item.quantity) || item.quantity < 1) {
+      return { success: false, error: 'Las cantidades tienen que ser números enteros.' };
+    }
   }
 
   const [productCosts, packageCosts] = await Promise.all([

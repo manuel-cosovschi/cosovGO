@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { formatPrice, quantityStep, minValidQuantity, normalizeQuantity } from '@/lib/utils';
+import { formatPrice } from '@/lib/utils';
 import { updateOrderItems } from '@/actions/orders';
 import type { OrderItem } from '@/types';
 import { toast } from 'sonner';
@@ -71,7 +71,7 @@ export function OrderItemsEditor({ orderId, items, products }: Props) {
     setRows((prev) =>
       prev.map((r) =>
         r.key === key
-          ? { ...r, quantity: normalizeQuantity(qty, r.min_quantity, r.sale_multiple) }
+          ? { ...r, quantity: Math.max(0, Math.floor(qty) || 0) }
           : r
       )
     );
@@ -87,11 +87,11 @@ export function OrderItemsEditor({ orderId, items, products }: Props) {
     if (!prod) return;
     setRows((prev) => {
       const existing = prev.find((r) => r.product_id === id);
-      const step = quantityStep(prod.sale_multiple);
+      const step = 1;
       if (existing) {
         return prev.map((r) =>
           r.product_id === id
-            ? { ...r, quantity: normalizeQuantity(r.quantity + step, r.min_quantity, r.sale_multiple) }
+            ? { ...r, quantity: r.quantity + step }
             : r
         );
       }
@@ -103,7 +103,7 @@ export function OrderItemsEditor({ orderId, items, products }: Props) {
           package_id: null,
           name: prod.name,
           unit_price: prod.price,
-          quantity: minValidQuantity(prod.min_quantity, prod.sale_multiple),
+          quantity: 1,
           min_quantity: prod.min_quantity,
           sale_multiple: prod.sale_multiple,
           sale_unit: prod.sale_unit,
@@ -118,6 +118,11 @@ export function OrderItemsEditor({ orderId, items, products }: Props) {
   const save = async () => {
     if (rows.length === 0) {
       toast.error('El pedido debe tener al menos un producto.');
+      return;
+    }
+    const sinCantidad = rows.find((r) => !r.quantity || r.quantity < 1);
+    if (sinCantidad) {
+      toast.error(`Poné una cantidad para ${sinCantidad.name}`);
       return;
     }
     setSaving(true);
@@ -158,8 +163,10 @@ export function OrderItemsEditor({ orderId, items, products }: Props) {
 
       <div className="divide-y divide-stone-200">
         {rows.map((r) => {
-          const step = quantityStep(r.sale_multiple);
-          const minQ = minValidQuantity(r.min_quantity, r.sale_multiple);
+          // Ella administra el pedido: puede poner cualquier cantidad, sin
+          // mínimos ni múltiplos (esos son solo para los clientes).
+          const step = 1;
+          const minQ = 1;
           return (
             <div key={r.key} className="flex items-center gap-3 py-3">
               <div className="flex-1 min-w-0">
@@ -179,7 +186,16 @@ export function OrderItemsEditor({ orderId, items, products }: Props) {
                 >
                   <Minus className="h-3 w-3" />
                 </Button>
-                <span className="w-8 text-center text-sm font-medium">{r.quantity}</span>
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  inputMode="numeric"
+                  value={r.quantity || ''}
+                  onChange={(e) => setQty(r.key, Number(e.target.value))}
+                  className="w-14 rounded border border-stone-200 bg-white px-1 py-0.5 text-center text-sm font-medium"
+                  aria-label={`Cantidad de ${r.name}`}
+                />
                 <Button
                   size="icon"
                   variant="outline"
