@@ -14,7 +14,7 @@ import { productSchema, type ProductFormValues } from '@/lib/validations/product
 import { createProduct, updateProduct } from '@/actions/products';
 import { saveProductRecipe } from '@/actions/ingredients';
 import { RecipeEditor, recipeBatchCost, type RecipeRow } from './recipe-manager';
-import { formatPrice } from '@/lib/utils';
+import { formatPrice, parseDecimal } from '@/lib/utils';
 import type { Product, Category, Ingredient, RecipeItem } from '@/types';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
@@ -91,6 +91,17 @@ export function ProductForm({
   const tieneReceta = recipeUnitCost > 0;
 
   const onSubmit = async (data: ProductFormValues) => {
+    const ingName = (id: string) => ingredientOptions.find((i) => i.id === id)?.name ?? 'un ingrediente';
+    const malEscrito = recipeRows.find((r) => r.qty_text && !Number.isFinite(parseDecimal(r.qty_text)));
+    if (malEscrito) {
+      toast.error(`Revisá la cantidad de ${ingName(malEscrito.ingredient_id)}: usá solo números y coma (ej: 0,033).`);
+      return;
+    }
+    const muyChico = recipeRows.find((r) => r.quantity_per_batch > 0 && r.quantity_per_batch < 0.001);
+    if (muyChico) {
+      toast.error(`La cantidad de ${ingName(muyChico.ingredient_id)} es muy chica: se guardan hasta 3 decimales.`);
+      return;
+    }
     setIsSubmitting(true);
     try {
       const cleanData = { ...data, category_id: data.category_id ?? undefined, image_url: data.image_url ?? undefined };
@@ -104,7 +115,9 @@ export function ProductForm({
           const r = await saveProductRecipe(
             productId,
             batchSize,
-            recipeRows.filter((i) => i.quantity_per_batch > 0)
+            recipeRows
+              .filter((i) => i.quantity_per_batch > 0)
+              .map((i) => ({ ingredient_id: i.ingredient_id, quantity_per_batch: i.quantity_per_batch }))
           );
           if (!r.success) {
             toast.error(r.error || 'El producto se guardó, pero la receta no.');

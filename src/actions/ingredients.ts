@@ -209,10 +209,21 @@ export async function saveProductRecipe(
   const supabase = await createServerClient();
 
   // Update batch_size on product
-  await supabase.from('products').update({ batch_size: batchSize }).eq('id', productId);
+  const size = Math.max(1, Math.floor(Number(batchSize) || 1));
+  const { error: sizeError } = await supabase
+    .from('products')
+    .update({ batch_size: size })
+    .eq('id', productId);
+  if (sizeError) return { success: false, error: 'Error al guardar las unidades por batch.' };
+
+  // La columna guarda 3 decimales: redondeamos y descartamos lo que quede en 0.
+  items = items
+    .map((i) => ({ ...i, quantity_per_batch: Math.round(Number(i.quantity_per_batch) * 1000) / 1000 }))
+    .filter((i) => Number.isFinite(i.quantity_per_batch) && i.quantity_per_batch > 0);
 
   // Delete existing recipe items
-  await supabase.from('recipe_items').delete().eq('product_id', productId);
+  const { error: delError } = await supabase.from('recipe_items').delete().eq('product_id', productId);
+  if (delError) return { success: false, error: 'Error al guardar la receta.' };
 
   // Insert new recipe items
   if (items.length > 0) {
@@ -223,7 +234,10 @@ export async function saveProductRecipe(
         quantity_per_batch: item.quantity_per_batch,
       }))
     );
-    if (error) return { success: false, error: 'Error al guardar la receta.' };
+    if (error) {
+      console.error('saveProductRecipe insert', error);
+      return { success: false, error: 'Error al guardar la receta.' };
+    }
   }
 
   // La receta define el costo del producto → registramos su costo.

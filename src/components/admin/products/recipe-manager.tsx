@@ -1,12 +1,15 @@
 'use client';
 
-import { formatPrice } from '@/lib/utils';
+import { formatDecimal, formatPrice, parseDecimal } from '@/lib/utils';
+import { useState } from 'react';
 import type { Ingredient } from '@/types';
 import { Plus, Trash2 } from 'lucide-react';
 
 export interface RecipeRow {
   ingredient_id: string;
   quantity_per_batch: number;
+  /** Lo que está escrito en el campo (puede ser "0," a medio tipear). */
+  qty_text?: string;
 }
 
 interface RecipeEditorProps {
@@ -39,6 +42,7 @@ export function RecipeEditor({
   ingredients,
 }: RecipeEditorProps) {
   const byId = new Map(ingredients.map((i) => [i.id, i]));
+  const [batchText, setBatchText] = useState(String(batchSize || 1));
   const sorted = [...ingredients].sort((a, b) => a.name.localeCompare(b.name, 'es'));
 
   const addItem = () => {
@@ -67,15 +71,21 @@ export function RecipeEditor({
             Unidades por BATCH
           </label>
           <input
-            type="number"
-            min="1"
-            value={batchSize}
-            onChange={(e) => onBatchSizeChange(Math.max(1, Number(e.target.value) || 1))}
+            type="text"
+            inputMode="numeric"
+            value={batchText}
+            onChange={(e) => {
+              setBatchText(e.target.value);
+              const n = Math.floor(parseDecimal(e.target.value));
+              onBatchSizeChange(Number.isFinite(n) && n >= 1 ? n : 1);
+            }}
+            onBlur={() => setBatchText(String(batchSize || 1))}
             className="w-28 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus:border-stone-500 focus:outline-none focus:ring-1 focus:ring-stone-500"
           />
         </div>
         <p className="pb-2 text-xs text-stone-400">
           Cuántas unidades salen de una tanda. Ej: si de una tanda salen 24 cookies, poné 24.
+          Las cantidades van en la unidad del ingrediente y con coma para decimales (ej: 0,033 kg).
         </p>
       </div>
 
@@ -121,21 +131,34 @@ export function RecipeEditor({
                     </select>
                     <div className="flex items-center gap-1">
                       <input
-                        type="number"
-                        step="any"
-                        min="0"
-                        value={item.quantity_per_batch || ''}
-                        onChange={(e) =>
-                          patch(index, { quantity_per_batch: Math.max(0, Number(e.target.value) || 0) })
-                        }
-                        placeholder="0"
-                        className="w-20 rounded-md border border-stone-300 bg-white px-2 py-2 text-sm"
+                        type="text"
+                        inputMode="decimal"
+                        value={item.qty_text ?? formatDecimal(item.quantity_per_batch)}
+                        onChange={(e) => {
+                          const n = parseDecimal(e.target.value);
+                          patch(index, {
+                            qty_text: e.target.value,
+                            quantity_per_batch: Number.isFinite(n) && n > 0 ? n : 0,
+                          });
+                        }}
+                        placeholder="0,000"
+                        className={`w-20 rounded-md border bg-white px-2 py-2 text-sm ${
+                          item.qty_text && !Number.isFinite(parseDecimal(item.qty_text))
+                            ? 'border-red-400'
+                            : 'border-stone-300'
+                        }`}
                       />
                       <span className="w-8 text-xs text-stone-500">{ing?.unit}</span>
                     </div>
                     <span className="self-center text-right text-sm text-stone-700">
                       {formatPrice(lineCost)}
                     </span>
+                    {ing && ['kg', 'l'].includes(ing.unit) && item.quantity_per_batch >= 50 && (
+                      <p className="col-span-2 text-xs text-amber-700 sm:col-span-4">
+                        ¿Seguro que son {formatDecimal(item.quantity_per_batch)} {ing.unit}? Si querías
+                        gramos, escribilo en {ing.unit} con coma (ej: 1,125 {ing.unit}).
+                      </p>
+                    )}
                     <button
                       type="button"
                       onClick={() => remove(index)}

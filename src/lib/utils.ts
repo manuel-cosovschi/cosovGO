@@ -91,3 +91,23 @@ export function formatDateTime(date: string | Date): string {
     minute: '2-digit',
   }).format(new Date(date));
 }
+
+/**
+ * Lee un número escrito a mano, aceptando coma decimal (0,033 · 1,125 · 2.5).
+ * Si hay punto y coma juntos, el punto se toma como separador de miles (1.250,5).
+ * Devuelve NaN si no es un número.
+ */
+export function parseDecimal(text: string): number {
+  let t = (text ?? '').toString().trim().replace(/\s/g, '');
+  if (!t) return NaN;
+  if (t.includes(',') && t.includes('.')) t = t.replace(/\./g, '');
+  t = t.replace(',', '.');
+  if (!/^\d*\.?\d*$/.test(t) || t === '.') return NaN;
+  return Number(t);
+}
+
+/** Muestra un número con coma decimal y sin ceros de más (0.033 → "0,033"). */
+export function formatDecimal(n: number | null | undefined): string {
+  if (n == null || !Number.isFinite(n) || n === 0) return '';
+  return String(Math.round(n * 1e6) / 1e6).replace('.', ',');
+}
