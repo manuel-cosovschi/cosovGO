@@ -18,6 +18,14 @@ export interface AvisoManual {
 
 export const AVISOS: AvisoManual[] = [
   {
+    id: '2026-12-13-hoja-diciembre',
+    fecha: '2026-12-13',
+    titulo: 'La hoja de Diciembre se crea sola',
+    texto:
+      'La hoja de Diciembre no se había creado porque antes solo se creaba si alguien abría el panel en la última semana del mes anterior. Ya está arreglado: al abrir el Dashboard, si falta la hoja del mes, se crea sola (con el formato del mes anterior) y se cargan todos los pedidos del mes. En el cuadro de Google Sheets del Dashboard te dice si la creó. Si no la ves, tocá "Sincronizar pedidos faltantes": también la crea si falta.',
+    link: { href: '/admin', label: 'Ir al Dashboard' },
+  },
+  {
     id: '2026-12-13-planilla',
     fecha: '2026-12-13',
     titulo: '¿Dónde está la planilla de Google Sheets?',

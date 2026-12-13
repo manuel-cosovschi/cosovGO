@@ -22,6 +22,23 @@ export function SheetToolsCard() {
   const [resumenLoading, setResumenLoading] = useState(false);
   const [resumenMsg, setResumenMsg] = useState<string | null>(null);
 
+  const [currentMsg, setCurrentMsg] = useState<string | null>(null);
+
+  // Al abrir: si falta la hoja del mes actual, la crea y carga los pedidos del mes.
+  useEffect(() => {
+    import('@/actions/sheet-tools').then(({ ensureCurrentMonthSheet }) => {
+      ensureCurrentMonthSheet()
+        .then((r) => {
+          if (r.created) {
+            setCurrentMsg(`✅ No existía la hoja de ${r.monthName}: la creé y cargué ${r.inserted ?? 0} pedido(s).`);
+          } else if (r.error) {
+            setCurrentMsg(`❌ Falta la hoja de ${r.monthName} y no se pudo crear: ${r.error}`);
+          }
+        })
+        .catch(() => {/* silent */});
+    });
+  }, []);
+
   // Auto-check on mount if we're within 7 days of month end — silently creates next month's sheet
   useEffect(() => {
     const lastDay = new Date(year, month + 1, 0).getDate();
@@ -46,6 +63,8 @@ export function SheetToolsCard() {
       const r = await syncMissingOrdersForMonth(year, month + 1);
       if (!r.success) {
         setSyncMsg(`❌ ${r.error}`);
+      } else if (r.created) {
+        setSyncMsg(`✅ Creé la hoja de ${mesActual} y cargué ${r.inserted} pedido(s)`);
       } else if (r.inserted === 0) {
         setSyncMsg(`✅ Todo ya estaba sincronizado (${r.skipped} pedidos)`);
       } else {
@@ -112,6 +131,7 @@ export function SheetToolsCard() {
           <ExternalLink className="mr-2 h-3.5 w-3.5" /> Abrir planilla
         </a>
       </div>
+      {currentMsg && <p className="border-b border-stone-200 px-6 py-3 text-sm text-stone-700">{currentMsg}</p>}
       <div className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-start">
         <div className="flex flex-col gap-1.5">
           <Button size="sm" onClick={handleSync} disabled={syncLoading}>

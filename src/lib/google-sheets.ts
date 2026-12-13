@@ -60,7 +60,11 @@ async function findFirstEmptyDataRow(sheets: ReturnType<typeof google.sheets>, s
   return 4 + rows.length;
 }
 
-export async function appendOrderToSheets(order: Order, orderItems: OrderItem[]): Promise<void> {
+export async function appendOrderToSheets(
+  order: Order,
+  orderItems: OrderItem[],
+  opts: { skipEnsureSheet?: boolean } = {}
+): Promise<void> {
   if (!process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || !process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY) {
     console.warn('[sheets] Credenciales de Google no configuradas, se omite la integración.');
     return;
@@ -81,6 +85,12 @@ export async function appendOrderToSheets(order: Order, orderItems: OrderItem[])
     item.subtotal,
     'No',
   ]);
+
+  // Si la hoja del mes no existe todavía, la creamos antes de escribir.
+  if (order.delivery_date && !opts.skipEnsureSheet) {
+    const [y, m] = order.delivery_date.split('-').map(Number);
+    if (y && m) await ensureMonthSheet(y, m);
+  }
 
   const startRow = await findFirstEmptyDataRow(sheets, sheetName);
 
@@ -145,9 +155,21 @@ export async function createNextMonthSheet(targetYear: number, targetMonth: numb
     return;
   }
 
-  const srcId = sheetMap.get(srcTabName);
+  // Origen: el mes anterior. Si no existe (ej: nadie abrió el panel a fin de
+  // mes y se salteó un mes), usamos el mes más reciente que sí exista.
+  let srcId = sheetMap.get(srcTabName);
+  let srcLabel = srcMonthName;
+  for (let back = 2; srcId == null && back <= 12; back++) {
+    const idx = (((targetMonth - 1 - back) % 12) + 12) % 12;
+    const name = MESES_ES[idx];
+    const id = sheetMap.get(`Pedidos del Mes-${name}`);
+    if (id != null) {
+      srcId = id;
+      srcLabel = name;
+    }
+  }
   if (srcId == null) {
-    throw new Error(`Tab de origen no encontrado: "${srcTabName}"`);
+    throw new Error(`No encontré ninguna hoja "Pedidos del Mes-..." para copiar el formato.`);
   }
 
   // 1. Duplicate the source tab (copies ALL formatting, validations, dropdowns, formulas)
@@ -158,7 +180,7 @@ export async function createNextMonthSheet(targetYear: number, targetMonth: numb
   });
 
   const newSheetId = copyRes.data.sheetId!;
-  const copiedTitle = copyRes.data.title ?? `Copy of ${srcTabName}`;
+  const copiedTitle = copyRes.data.title ?? `Copy of Pedidos del Mes-${srcLabel}`;
 
   // 2. Find resumen start row in the new (copied) sheet — read from source since they're identical
   const dataRes = await sheets.spreadsheets.values.get({
@@ -626,4 +648,16 @@ export async function rebuildResumenForMonth(
     dataEndRow,
     weeks: weeks.map((w) => ({ label: w.label, total: w.total })),
   };
+}
+
+/**
+ * Se asegura de que exista la hoja "Pedidos del Mes-<Mes>". Si no está, la crea
+ * copiando el formato del mes anterior (o del último mes que exista).
+ * Devuelve true si la creó.
+ */
+export async function ensureMonthSheet(year: number, month: number): Promise<boolean> {
+  const tabs = await listSheetTabs();
+  if (tabs.includes(`Pedidos del Mes-${MESES_ES[month - 1]}`)) return false;
+  await createNextMonthSheet(year, month);
+  return true;
 }

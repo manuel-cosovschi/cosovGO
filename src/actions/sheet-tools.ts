@@ -2,7 +2,7 @@
 
 import { createServerClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { appendOrderToSheets, getSheetExistingEntries, createNextMonthSheet, listSheetTabs, rebuildMonthSheetFromTemplate, rebuildResumenForMonth } from '@/lib/google-sheets';
+import { appendOrderToSheets, getSheetExistingEntries, createNextMonthSheet, listSheetTabs, rebuildMonthSheetFromTemplate, rebuildResumenForMonth, ensureMonthSheet } from '@/lib/google-sheets';
 import type { Order, OrderItem } from '@/types';
 
 const MESES_ES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
@@ -69,7 +69,7 @@ export async function finalizeMonthResumen(
 export async function syncMissingOrdersForMonth(
   year: number,
   month: number
-): Promise<{ success: boolean; inserted: number; skipped: number; errors: string[]; error?: string }> {
+): Promise<{ success: boolean; inserted: number; skipped: number; errors: string[]; error?: string; created?: boolean }> {
   const supabase = await createServerClient();
 
   const monthStr = String(month).padStart(2, '0');
@@ -89,6 +89,17 @@ export async function syncMissingOrdersForMonth(
   }
 
   const sheetName = `Pedidos del Mes-${MESES_ES[month - 1]}`;
+
+  // Si la hoja del mes no existe, la creamos primero (si no, todo falla).
+  let created = false;
+  try {
+    created = await ensureMonthSheet(year, month);
+  } catch (err) {
+    return {
+      success: false, inserted: 0, skipped: 0, errors: [],
+      error: `No se pudo crear la hoja de ${MESES_ES[month - 1]}: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
 
   let existing: Set<string>;
   try {
@@ -119,7 +130,7 @@ export async function syncMissingOrdersForMonth(
     if (missingItems.length === 0) { skipped++; continue; }
 
     try {
-      await appendOrderToSheets(order as Order, missingItems);
+      await appendOrderToSheets(order as Order, missingItems, { skipEnsureSheet: true });
       for (const item of missingItems) {
         existing.add(`${fmtDate}|${order.contact_name}|${item.item_name}`);
       }
@@ -136,7 +147,7 @@ export async function syncMissingOrdersForMonth(
     errors.push(`Resumen: ${err instanceof Error ? err.message : String(err)}`);
   }
 
-  return { success: true, inserted, skipped, errors };
+  return { success: true, inserted, skipped, errors, created };
 }
 
 // Recomputes the auto resumen for a month on demand (without re-syncing data).
@@ -255,5 +266,32 @@ export async function manualCreateNextMonthSheet(): Promise<{
       monthName: nextMonthName,
       error: err instanceof Error ? err.message : String(err),
     };
+  }
+}
+
+/**
+ * Llamado al abrir el Dashboard: si falta la hoja del mes actual (hora AR),
+ * la crea y carga todos los pedidos del mes.
+ */
+export async function ensureCurrentMonthSheet(): Promise<{
+  created: boolean;
+  monthName: string;
+  inserted?: number;
+  error?: string;
+}> {
+  const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date());
+  const [year, month] = hoy.split('-').map(Number);
+  const monthName = MESES_ES[month - 1];
+  if (!process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || !process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY) {
+    return { created: false, monthName };
+  }
+  try {
+    const tabs = await listSheetTabs();
+    if (tabs.includes(`Pedidos del Mes-${monthName}`)) return { created: false, monthName };
+    const r = await syncMissingOrdersForMonth(year, month);
+    if (!r.success) return { created: false, monthName, error: r.error };
+    return { created: true, monthName, inserted: r.inserted };
+  } catch (err) {
+    return { created: false, monthName, error: err instanceof Error ? err.message : String(err) };
   }
 }

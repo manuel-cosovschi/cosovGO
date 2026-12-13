@@ -1,5 +1,7 @@
 'use server';
 
+import { after } from 'next/server';
+
 import { createServerClient } from '@/lib/supabase/server';
 import { orderSchema, manualOrderSchema, type ManualOrderValues } from '@/lib/validations/order';
 import {
@@ -207,8 +209,11 @@ export async function createOrder(input: CreateOrderInput): Promise<{
   sendNewOrderNotification(order as Order, orderItems as OrderItem[]).catch(
     (err) => console.error('[email] notif admin (Valen) falló:', err)
   );
-  appendOrderToSheets(order as Order, orderItems as OrderItem[]).catch(
-    (err) => console.error('[sheets] append falló:', err)
+  // after(): Vercel espera a que termine aunque ya hayamos respondido.
+  after(() =>
+    appendOrderToSheets(order as Order, orderItems as OrderItem[]).catch((err) =>
+      console.error('[sheets] append falló:', err)
+    )
   );
 
   revalidatePath('/admin/pedidos');
@@ -318,8 +323,11 @@ export async function createManualOrder(input: ManualOrderValues): Promise<{
   });
 
   // Al Sheet sí va: es una venta más y tiene que aparecer en los números.
-  appendOrderToSheets(order as Order, orderItems as OrderItem[]).catch(
-    (err) => console.error('[sheets] append falló:', err)
+  // after(): Vercel espera a que termine aunque ya hayamos respondido.
+  after(() =>
+    appendOrderToSheets(order as Order, orderItems as OrderItem[]).catch((err) =>
+      console.error('[sheets] append falló:', err)
+    )
   );
 
   revalidatePath('/admin/pedidos');
