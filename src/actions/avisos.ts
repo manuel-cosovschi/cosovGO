@@ -1,6 +1,7 @@
 'use server';
 
 import { createServerClient } from '@/lib/supabase/server';
+import { getDeletedProductIds } from './products';
 
 export interface TareaPendiente {
   id: string;
@@ -19,7 +20,7 @@ export async function getTareasPendientes(): Promise<TareaPendiente[]> {
   const desde = new Date();
   desde.setDate(desde.getDate() - 120);
 
-  const [recetasRes, pedidosRes, productosRes] = await Promise.all([
+  const [recetasRes, pedidosRes, productosRes, eliminados] = await Promise.all([
     supabase
       .from('recipe_items')
       .select('product_id, quantity_per_batch, product:products(name), ingredient:ingredients(name, unit)'),
@@ -30,7 +31,9 @@ export async function getTareasPendientes(): Promise<TareaPendiente[]> {
       .gte('created_at', desde.toISOString())
       .not('production_cost', 'is', null),
     supabase.from('products').select('id, name, cost_override, is_active').eq('is_active', true),
+    getDeletedProductIds(),
   ]);
+  const ocultos = new Set(eliminados);
 
   const tareas: TareaPendiente[] = [];
 
@@ -46,6 +49,7 @@ export async function getTareasPendientes(): Promise<TareaPendiente[]> {
   for (const r of (recetasRes.data as RecetaRow[] | null) ?? []) {
     const ing = one(r.ingredient);
     const prod = one(r.product);
+    if (ocultos.has(r.product_id)) continue;
     if (!ing || !['kg', 'l'].includes(ing.unit) || Number(r.quantity_per_batch) < 50) continue;
     const entry = porProducto.get(r.product_id) ?? { nombre: prod?.name ?? 'Producto', lineas: [] };
     entry.lineas.push(`${String(Number(r.quantity_per_batch)).replace('.', ',')} ${ing.unit} de ${ing.name}`);

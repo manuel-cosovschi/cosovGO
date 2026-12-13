@@ -9,6 +9,19 @@ import type { Product, CreateProductInput, UpdateProductInput, ProductFilters } 
 
 export type ProductWithCost = Product & { unit_cost: number };
 
+/**
+ * Productos "eliminados" que no se pueden borrar de verdad porque aparecen en
+ * pedidos viejos (la base exige que cada línea de pedido apunte a un producto
+ * o a un paquete). Se guardan en settings y se ocultan de todas las listas.
+ */
+const DELETED_KEY = 'productos_eliminados';
+
+export async function getDeletedProductIds(): Promise<string[]> {
+  const supabase = await createServerClient();
+  const { data } = await supabase.from('settings').select('value').eq('key', DELETED_KEY).maybeSingle();
+  return Array.isArray(data?.value) ? (data!.value as string[]) : [];
+}
+
 export async function listAllProducts(filters?: ProductFilters): Promise<Product[]> {
   const supabase = await createServerClient();
   let query = supabase
@@ -20,8 +33,9 @@ export async function listAllProducts(filters?: ProductFilters): Promise<Product
   if (filters?.is_active !== undefined) query = query.eq('is_active', filters.is_active);
   if (filters?.search) query = query.ilike('name', `%${filters.search}%`);
 
-  const { data } = await query;
-  return (data as Product[]) || [];
+  const [{ data }, deleted] = await Promise.all([query, getDeletedProductIds()]);
+  const hidden = new Set(deleted);
+  return ((data as Product[]) || []).filter((p) => !hidden.has(p.id));
 }
 
 /** Lista de productos con el costo unitario de producción calculado. */
@@ -218,14 +232,40 @@ export async function deleteProduct(id: string): Promise<{
     };
   }
 
-  // Los pedidos viejos no se pierden: order_items guarda el nombre y el precio
-  // de cada línea, y su product_id queda en NULL (ON DELETE SET NULL).
-  // La receta se borra sola (recipe_items es ON DELETE CASCADE).
-  const { error } = await supabase.from('products').delete().eq('id', id);
+  // Si aparece en pedidos, no se puede borrar de la base (cada línea de pedido
+  // tiene que apuntar a un producto o paquete). Lo desactivamos y lo ocultamos
+  // de todas las listas: para ella es lo mismo que borrarlo, y los pedidos
+  // viejos quedan intactos.
+  const { count } = await supabase
+    .from('order_items')
+    .select('id', { count: 'exact', head: true })
+    .eq('product_id', id);
 
-  if (error) {
-    console.error('[productos] deleteProduct falló:', error);
-    return { success: false, error: 'Error al eliminar el producto.' };
+  if ((count ?? 0) > 0) {
+    const { error: offError } = await supabase.from('products').update({ is_active: false }).eq('id', id);
+    if (offError) {
+      console.error('[productos] deleteProduct (ocultar) falló:', offError);
+      return { success: false, error: 'Error al eliminar el producto.' };
+    }
+    const deleted = await getDeletedProductIds();
+    if (!deleted.includes(id)) {
+      const { error: setError } = await supabase.from('settings').upsert({
+        key: DELETED_KEY,
+        value: [...deleted, id],
+        updated_at: new Date().toISOString(),
+      });
+      if (setError) {
+        console.error('[productos] deleteProduct (settings) falló:', setError);
+        return { success: false, error: 'Error al eliminar el producto.' };
+      }
+    }
+  } else {
+    // Nunca se vendió: se borra de verdad (la receta se borra sola, CASCADE).
+    const { error } = await supabase.from('products').delete().eq('id', id);
+    if (error) {
+      console.error('[productos] deleteProduct falló:', error);
+      return { success: false, error: 'Error al eliminar el producto.' };
+    }
   }
 
   revalidatePath('/admin/productos');
