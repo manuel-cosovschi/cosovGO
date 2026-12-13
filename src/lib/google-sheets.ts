@@ -1,7 +1,7 @@
 import { google } from 'googleapis';
 import type { Order, OrderItem } from '@/types';
 
-const SPREADSHEET_ID = '179ujBmHmdEGZZPxcduu5gqrdSNe_JfOZxE92Xm8u4aQ';
+import { SPREADSHEET_ID } from '@/lib/sheets-url';
 
 const MESES_ES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',

@@ -3,7 +3,8 @@
 import { useState, useEffect } from 'react';
 import { syncMissingOrdersForMonth, manualCreateNextMonthSheet, recalcResumenForMonth } from '@/actions/sheet-tools';
 import { Button } from '@/components/ui/button';
-import { Loader2, RefreshCw, Plus, Calculator } from 'lucide-react';
+import { Loader2, RefreshCw, Plus, Calculator, ExternalLink } from 'lucide-react';
+import { SPREADSHEET_URL } from '@/lib/sheets-url';
 
 const MESES_ES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 
@@ -95,9 +96,21 @@ export function SheetToolsCard() {
 
   return (
     <div className="rounded-lg border border-stone-200 bg-white">
-      <div className="border-b border-stone-200 px-6 py-4">
-        <h2 className="font-semibold text-stone-900">Google Sheets — {mesActual} {year}</h2>
-        <p className="text-xs text-stone-400 mt-0.5">Herramientas para mantener el sheet del mes actualizado</p>
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-200 px-6 py-4">
+        <div>
+          <h2 className="font-semibold text-stone-900">Google Sheets — {mesActual} {year}</h2>
+          <p className="text-xs text-stone-500 mt-0.5">
+            Los pedidos se cargan solos en la planilla. Estos botones son solo por si falta alguno.
+          </p>
+        </div>
+        <a
+          href={SPREADSHEET_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center rounded-md bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-800"
+        >
+          <ExternalLink className="mr-2 h-3.5 w-3.5" /> Abrir planilla
+        </a>
       </div>
       <div className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-start">
         <div className="flex flex-col gap-1.5">

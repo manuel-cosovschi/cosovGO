@@ -16,14 +16,18 @@ import {
   BarChart3,
   TrendingUp,
   HelpCircle,
+  Bell,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { AVISOS, leerAvisosLeidos } from '@/lib/avisos';
+import { contarTareasPendientes } from '@/actions/avisos';
 import { cn } from '@/lib/utils';
 import { createClient } from '@/lib/supabase/client';
 import { useRouter } from 'next/navigation';
 
 const sidebarLinks = [
   { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/admin/avisos', label: 'Avisos', icon: Bell },
   { href: '/admin/movimientos', label: 'Movimientos', icon: TrendingUp },
   { href: '/admin/pedidos', label: 'Pedidos', icon: ClipboardList },
   { href: '/admin/productos', label: 'Productos', icon: Package },
@@ -39,6 +43,28 @@ export function AdminSidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [tareas, setTareas] = useState(0);
+  const [sinLeer, setSinLeer] = useState(0);
+
+  useEffect(() => {
+    contarTareasPendientes().then(setTareas).catch(() => {});
+  }, [pathname]);
+
+  useEffect(() => {
+    const update = () => {
+      const leidos = leerAvisosLeidos();
+      setSinLeer(AVISOS.filter((a) => !leidos.includes(a.id)).length);
+    };
+    update();
+    window.addEventListener('cosov-avisos', update);
+    window.addEventListener('storage', update);
+    return () => {
+      window.removeEventListener('cosov-avisos', update);
+      window.removeEventListener('storage', update);
+    };
+  }, []);
+
+  const totalAvisos = tareas + sinLeer;
 
   const handleLogout = async () => {
     const supabase = createClient();
@@ -73,6 +99,11 @@ export function AdminSidebar() {
           >
             <link.icon className="h-4 w-4" />
             {link.label}
+            {link.href === '/admin/avisos' && totalAvisos > 0 && (
+              <span className="ml-auto rounded-full bg-red-500 px-2 py-0.5 text-xs font-semibold text-white">
+                {totalAvisos}
+              </span>
+            )}
           </Link>
         ))}
       </nav>
@@ -98,6 +129,9 @@ export function AdminSidebar() {
         aria-label="Menú admin"
       >
         {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+        {!mobileOpen && totalAvisos > 0 && (
+          <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-red-500" />
+        )}
       </button>
 
       {/* Mobile overlay */}
